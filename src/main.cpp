@@ -156,66 +156,66 @@ int main(int argc, char** argv) {
     //     }
     // }
     
-    // tbb::parallel_pipeline(16, 
-    //     tbb::make_filter<void, GpuReadMapper::ReadBatch*>(
-    //         filter_mode::serial_in_order,
-    //         [&](tbb::flow_control& fc) -> GpuReadMapper::ReadBatch* {
+    tbb::parallel_pipeline(16, 
+        tbb::make_filter<void, GpuReadMapper::ReadBatch*>(
+            filter_mode::serial_in_order,
+            [&](tbb::flow_control& fc) -> GpuReadMapper::ReadBatch* {
 
-    //             if(totReads >= maxReads){
-    //                 fc.stop();
-    //                 return nullptr;
-    //             } 
+                if(totReads >= maxReads){
+                    fc.stop();
+                    return nullptr;
+                } 
                 
 
-    //             while((kseq_read(read) >= 0) && (totReads < maxReads)){
-    //                 totReads++;
-    //                 batchReads++;
+                while((kseq_read(read) >= 0) && (totReads < maxReads)){
+                    totReads++;
+                    batchReads++;
 
-    //                 // If first read in the batch, allocate memory for a new read batch
-    //                 if (batchReads == 1) {
-    //                     readBatch = new GpuReadMapper::ReadBatch(readSize, batchSize);
-    //                 }
+                    // If first read in the batch, allocate memory for a new read batch
+                    if (batchReads == 1) {
+                        readBatch = new GpuReadMapper::ReadBatch(readSize, batchSize);
+                    }
 
-    //                 // Add read to the batch
-    //                 readBatch->addRead(read->name.s, read->name.l, read->seq.s, read->seq.l);
-    //                 if(batchReads == batchSize){
-    //                     batchReads = 0;
-    //                     return readBatch;  
-    //                 } 
-    //             }
+                    // Add read to the batch
+                    readBatch->addRead(read->name.s, read->name.l, read->seq.s, read->seq.l);
+                    if(batchReads == batchSize){
+                        batchReads = 0;
+                        return readBatch;  
+                    } 
+                }
 
-    //             if (totReads >= maxReads) fc.stop();
-    //             return readBatch;
-    //         }
-    //     ) & 
-    //     tbb::make_filter<GpuReadMapper::ReadBatch*, GpuReadMapper::ReadBatch*>(
-    //         filter_mode::parallel,
-    //         [&](GpuReadMapper::ReadBatch* readBatch) -> GpuReadMapper::ReadBatch* {
-    //             GpuReadMapper::transferReadBatch(readBatch);
-    //             return readBatch;
-    //         }
-    //     ) & 
-    //     tbb::make_filter<GpuReadMapper::ReadBatch*, GpuReadMapper::ReadBatch*>(
-    //         filter_mode::parallel,
-    //         [&](GpuReadMapper::ReadBatch* readBatch) -> GpuReadMapper::ReadBatch* {
-    //             GpuReadMapper::mapReadBatch(referenceArrays, readBatch, kmerSize, kmerWindow);
-    //             return readBatch;
-    //         }
-    //     ) & 
-    //     tbb::make_filter<GpuReadMapper::ReadBatch*, GpuReadMapper::ReadBatch*>(
-    //         filter_mode::serial_out_of_order,
-    //         [&](GpuReadMapper::ReadBatch* readBatch) -> GpuReadMapper::ReadBatch* {
-    //             GpuReadMapper::printReadBatch(readBatch);
-    //             return readBatch;
-    //         }
-    //     ) & 
-    //     tbb::make_filter<GpuReadMapper::ReadBatch*, void>(
-    //         filter_mode::parallel,
-    //         [&](GpuReadMapper::ReadBatch* readBatch) -> void {
-    //             GpuReadMapper::clearReadBatch(readBatch);
-    //         }
-    //     ) 
-    // );
+                if (totReads >= maxReads) fc.stop();
+                return readBatch;
+            }
+        ) & 
+        tbb::make_filter<GpuReadMapper::ReadBatch*, GpuReadMapper::ReadBatch*>(
+            filter_mode::parallel,
+            [&](GpuReadMapper::ReadBatch* readBatch) -> GpuReadMapper::ReadBatch* {
+                GpuReadMapper::transferReadBatch(readBatch);
+                return readBatch;
+            }
+        ) & 
+        tbb::make_filter<GpuReadMapper::ReadBatch*, GpuReadMapper::ReadBatch*>(
+            filter_mode::parallel,
+            [&](GpuReadMapper::ReadBatch* readBatch) -> GpuReadMapper::ReadBatch* {
+                GpuReadMapper::mapReadBatch(referenceArrays, readBatch, kmerSize, kmerWindow);
+                return readBatch;
+            }
+        ) & 
+        tbb::make_filter<GpuReadMapper::ReadBatch*, GpuReadMapper::ReadBatch*>(
+            filter_mode::serial_out_of_order,
+            [&](GpuReadMapper::ReadBatch* readBatch) -> GpuReadMapper::ReadBatch* {
+                GpuReadMapper::printReadBatch(readBatch);
+                return readBatch;
+            }
+        ) & 
+        tbb::make_filter<GpuReadMapper::ReadBatch*, void>(
+            filter_mode::parallel,
+            [&](GpuReadMapper::ReadBatch* readBatch) -> void {
+                GpuReadMapper::clearReadBatch(readBatch);
+            }
+        ) 
+    );
 
 
     // Map the residual batch of reads
