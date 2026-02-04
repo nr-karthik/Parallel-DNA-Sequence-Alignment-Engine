@@ -142,9 +142,9 @@ __global__ void readMapper(
      * Multiple threads within a thread block map a single read at a time.
      *
      * TODO: Use multiple blocks to process multiple reads simultaneously.
-     */
-    if (bx == 0) {
-        for (uint64_t readNum=bx; readNum<batchSize; readNum+=1) { 
+    //  */
+    // if (bx == 0) {
+        for (uint64_t readNum=bx; readNum<batchSize; readNum+=gs) { 
             uint32_t startAddress = readNum*compressedReadLen;
             uint32_t bestMappingScore = 0;
             uint32_t bestMappingStartCoords = 0;
@@ -170,18 +170,28 @@ __global__ void readMapper(
                     windowKmerPos[windowIdx] = currKmerPos_temp;
                 }
                 __syncthreads();
+
+                // here i will have all the kmers within one window
                 
                 /**
                  * Compute minimizer for the k-mer window.
                  *
                  * TODO: Implement this using parallel reduction.
                  */
-                if (tx == 0) {
-                    for (uint32_t r = 1; r < kmerWindow; ++r) { 
-                        if (windowKmerPos[r] < windowKmerPos[0]) windowKmerPos[0] = windowKmerPos[r];
-                    }
+                
+                for (uint32_t stride = kmerWindow/2; stride > 0; stride >>= 1) {
+
+                    if(tx < stride){
+                        if(windowKmerPos[stride + tx] > windowKmerPos[tx]){
+                            windowKmerPos[tx] = windowKmerPos[stride+tx];
+                        }
+                    } 
+                    __syncthreads();
+                    
                 }
-                __syncthreads();
+
+                
+                // __syncthreads(); 
                 currKmerPos = windowKmerPos[0]; // Minimizer
                 
 
@@ -266,24 +276,37 @@ __global__ void readMapper(
                          *
                          * TODO: Implement this logic using parallel reduction.
                          */
-                        if (tx == 0) {
-                            // First Stage
-                            for (int r = 0; r < parallel_kmers; ++r) {
-                                for (int t = r+parallel_kmers; t < mapping_memSize; t+=parallel_kmers) {
-                                    mappingScore[r] += mappingScore[t];
-                                }
+                        if (tx < parallel_kmers) {
+                            uint32_t total = 0;
+                            for (int t = tx; t < mapping_memSize; t += parallel_kmers) {
+                                total += mappingScore[t];
                             }
-                            // Second Stage
-                            for (uint32_t r = 1; r < parallel_kmers; ++r) {
-                                bool lt = mappingScore[0] > mappingScore[r];
-                                bool eq = mappingScore[0] == mappingScore[r];
-                                bool st = max_refStart[0] < max_refStart[r];
-                                mappingScore[0] = (lt | (eq & st) ) ? mappingScore[0] : mappingScore[r];
-                                max_refStart[0] = (lt | (eq & st) ) ? max_refStart[0] : max_refStart[r];
-                                max_alignLen[0] = (lt | (eq & st) ) ? max_alignLen[0] : max_alignLen[r];
-                            }
+                            mappingScore[tx] = total;
                         }
                         __syncthreads();
+
+                        // We reduce the 8 results in mappingScore[0..7] down to 1
+                        for (unsigned int stride = parallel_kmers / 2; stride > 0; stride >>= 1) {
+                            if (tx < stride) {
+                                uint32_t left = tx;
+                                uint32_t right = tx + stride;
+
+                                // The tie-breaking logic from your original code
+                                bool lt = mappingScore[left] > mappingScore[right];
+                                bool eq = mappingScore[left] == mappingScore[right];
+                                bool st = max_refStart[left] < max_refStart[right];
+
+                                if (!(lt | (eq & st))) {
+                                    // Right side won, move its data to the left position
+                                    mappingScore[left] = mappingScore[right];
+                                    max_refStart[left] = max_refStart[right];
+                                    max_alignLen[left] = max_alignLen[right];
+                                }
+                            }
+                            __syncthreads();
+                        }
+
+                        // After the loop, tx 0 has the champion in mappingScore[0], etc.
 
                         // Store the result of current iteration
                         if (tx == 0) {
@@ -306,7 +329,7 @@ __global__ void readMapper(
             }
 
         }
-    }
+    // }
     
 }
 
@@ -327,7 +350,7 @@ void GpuReadMapper::mapReadBatch (
     Timer kernelTime;
     kernelTime.Start();
     // TODO:
-    int numBlocks = 1; // You may adjust this value to observe performance differences
+    int numBlocks = 1024; // You may adjust this value to observe performance differences
     int blockSize = 512;  // Do not modify this value
 
     uint64_t numReads = readBatch->readDesc.size();
@@ -359,5 +382,3 @@ void GpuReadMapper::mapReadBatch (
 
     cudaDeviceSynchronize();
 }
-
-

@@ -17,6 +17,7 @@ cd build
 cmake ..
 make -j4
 
+# nsys profile --stats=true
 ## Basic run to map the first 40 reads in the reads.fa in batches of 10 reads
 ## HINT: may need to change values for the assignment tasks. You can create a sequence of commands
-./readMapper --reference ../data/reference.fa --reads ../data/reads.fa  --maxReads 40 --batchSize 10
+time ./readMapper --reference ../data/reference.fa --reads ../data/reads.fa  --maxReads 150000 --batchSize 1000 --numThreads 8

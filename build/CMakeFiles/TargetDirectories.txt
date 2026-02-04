@@ -1,0 +1,3 @@
+/home/knandagudiraviprakas/assgn1-karthik-nrk/build/CMakeFiles/readMapper.dir
+/home/knandagudiraviprakas/assgn1-karthik-nrk/build/CMakeFiles/edit_cache.dir
+/home/knandagudiraviprakas/assgn1-karthik-nrk/build/CMakeFiles/rebuild_cache.dir
